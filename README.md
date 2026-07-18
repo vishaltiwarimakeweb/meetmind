@@ -1,36 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MeetMind
 
-## Getting Started
+MeetMind is an AI-powered, multi-tenant B2B SaaS app that turns Google Meet
+transcripts into structured meeting reports. It summarizes each meeting,
+extracts tasks, tracks which tasks from previous meetings are still pending,
+and sends the final report to Slack and email. An AI assistant lets team
+members ask questions about past meetings using their organization's own
+transcripts (RAG).
 
-First, run the development server:
+## Current features (Phases 0–2)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Authentication** — Google/GitHub OAuth via Auth.js v5. No passwords.
+- **Organization onboarding** — the first person to sign in creates an
+  organization and becomes its manager.
+- **Member invitations** — managers invite teammates by email (sent via
+  Brevo); accepting the link joins them to the organization.
+- **Dashboard shell** — authenticated layout with navigation, an empty
+  report list, and a read-only profile page.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Meeting ingestion, AI report generation, messaging integration, the AI
+assistant, and the public website widget are not built yet — see
+`docs/PRE_BUILD_PLAN.md` for the full roadmap and `docs/PROGRESS.md` for
+current status.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tech stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Next.js (App Router) + TypeScript + Tailwind CSS
+- Auth.js v5 (`next-auth@beta`) with `@auth/mongodb-adapter`
+- MongoDB + Mongoose
+- Brevo for transactional email
+- Vercel for deployment
 
-## Learn More
+## Running locally
 
-To learn more about Next.js, take a look at the following resources:
+1. Install dependencies:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   ```bash
+   npm install
+   ```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+2. Copy `.env.example` to `.env.local` and fill in real values (MongoDB URI,
+   Google/GitHub OAuth app credentials, a random `AUTH_SECRET`, and a Brevo
+   API key). `.env.local` is gitignored and never committed.
 
-## Deploy on Vercel
+3. Start the dev server:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+   ```bash
+   npm run dev
+   ```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+4. Open [http://localhost:3000](http://localhost:3000).
+
+## Learn more about Next.js
+
+- [Next.js Documentation](https://nextjs.org/docs)
+- [Learn Next.js](https://nextjs.org/learn)
