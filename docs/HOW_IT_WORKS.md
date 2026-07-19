@@ -60,9 +60,57 @@ internal meeting transcripts.
   only shown to managers, and the server action re-checks `isManager`
   itself.
 
+## Google Drive ingestion (Phase 4)
+
+- A manager connects Google Drive from `/dashboard/settings`. This is a
+  **separate** OAuth consent from sign-in (`/api/integrations/google-drive/connect`
+  → `/callback`), requesting `drive.readonly` + offline access, so regular
+  members never see a broader consent prompt than they need. The refresh
+  token is encrypted (AES-256-GCM, `src/lib/crypto/tokenCipher.ts`) before
+  being stored on the `Organization` document.
+- On connect, the app looks for a Drive folder named "Meet Recordings"
+  (Google Meet's default transcript destination) and registers a
+  `changes.watch` webhook channel (`src/lib/drive/client.ts`) pointed at
+  `/api/drive/webhook`. A manager can override the folder ID on the
+  settings page if auto-detection doesn't find it.
+- Drive doesn't tell you *what* changed in the webhook ping — it's just a
+  "go check" signal. `src/app/api/drive/webhook/route.ts` verifies the
+  ping's channel ID + token against the organization that registered it,
+  then calls `changes.list()` with the organization's stored page token to
+  get the actual changed files. A file is ingested as a `Transcript` only
+  if it's a Google Doc, its name contains "Transcript", it's inside the
+  watched folder, and its Drive file ID hasn't been ingested before
+  (deduped via a unique index on `Transcript.driveFileId`).
+- Watch channels expire after 7 days (Drive's maximum). `src/lib/drive/renew.ts`
+  renews any channel expiring within 24 hours — called opportunistically
+  when the settings page loads, and by a daily Vercel Cron job
+  (`/api/cron/renew-drive-watch`, see `vercel.json`) as the real safety net.
+- **Known limitation**: report generation runs synchronously inside the
+  webhook handler (no job queue yet). On Vercel's default Hobby timeout
+  this could exceed the limit for a long transcript across two LLM calls.
+  Acceptable for MVP; revisit with a queue (e.g. Vercel Queues/Inngest) if
+  it becomes a real problem.
+
+## Report generation (Phases 5–6)
+
+- Immediately after a transcript is ingested, `src/lib/ai/generateReport.ts`
+  runs two schema-validated LLM calls (via the Vercel AI SDK's
+  `generateObject` + Zod, not free-text parsing), each with an OpenAI →
+  Gemini → Groq fallback chain (`src/lib/ai/providers.ts` — tries each
+  provider in order, only moving to the next on failure):
+  1. Summarize the transcript and extract tasks → this becomes the
+     `Report`'s `summary`/`tasks`.
+  2. Compare against the organization's previous `Report` (fetched with a
+     plain Mongoose query, not an LLM tool) to decide which previously
+     pending tasks are still unfinished → `pendingTasksFromPrevious`.
+- Reports are listed on `/dashboard` (paginated, 5 per page per the Backend
+  Rules) and viewable individually at `/dashboard/reports/[id]`, scoped to
+  the caller's `organizationId` so one org can't view another's report by
+  guessing an ID.
+- Slack/email delivery of the finished report is Phase 8 — not built yet.
+
 ## Not yet implemented
 
-Google Docs/Meet ingestion, LLM report generation, the pending-task
-comparison flow, Slack/email report delivery, the internal RAG-based
-dashboard AI assistant, and the public website widget + lead capture are
-all planned in `docs/PRE_BUILD_PLAN.md` (Phases 3–11) but not built.
+Slack/email report delivery, the internal RAG-based dashboard AI
+assistant, and the public website widget + lead capture are planned in
+`docs/PRE_BUILD_PLAN.md` (Phases 7–11) but not built.

@@ -24,6 +24,9 @@ export default function Navbar({ userName }: { userName?: string | null }) {
           <Link href="/dashboard/profile" className={navLinkClass}>
             Profile
           </Link>
+          <Link href="/dashboard/settings" className={navLinkClass}>
+            Settings
+          </Link>
           {userName ? (
             <span className="hidden px-2 text-sm text-zinc-400 sm:inline">{userName}</span>
           ) : null}
