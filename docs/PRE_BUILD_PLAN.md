@@ -96,19 +96,20 @@
 
 ## Google Docs Integration
 
-- After Google Meet's meeting is over, a transcript for that meeting is saved to the Google Docs.
-- This transcript is automatically downloaded by the backend and saved to the database for that date.
+- After Google Meet's meeting is over, a transcript for that meeting is saved to Google Docs.
+- Detection is via a **Google Drive `changes.watch` webhook**, not polling. A manager connects one Drive account per organization from `/dashboard/settings` (a dedicated OAuth consent for `drive.readonly` + offline access, separate from the base sign-in scope — see Authentication above). The refresh token is stored encrypted (AES-256-GCM) on the `Organization` document.
+- The app watches a specific folder (auto-detected as Google Meet's default "Meet Recordings" folder, overridable by the manager) and only ingests Google Docs whose name contains "Transcript" — avoiding unrelated files in the same Drive.
+- Watch channels expire after 7 days (Drive's maximum); a daily Vercel Cron job renews any channel expiring within 24 hours, and the settings page also renews opportunistically on load.
+- Each ingested file's Drive ID is stored on the `Transcript` document to dedupe against duplicate webhook deliveries.
 
 ## LLM Report generation
 
-- A fallback LLM approach is used here : OpenAI -> Gemini -> Groq to avoid failures.
-- The first LLM call is made and the LLM is supplied the transcript to summarize it, extract tasks discussed in it and generates an initial report with bullet points.
-- The formatted date of creation of those tasks is explicitly mentioned in the initial report.
-- Before the second LLM call, the backend fetches the last inserted document in the reports collection itself (plain server code — `await Report.findOne({ organizationId }).sort({ createdAt: -1 })`), **not** as an LLM-invoked tool. The fetched report is passed into the next prompt as context.
-- The second LLM call finds the pending tasks from that last report and generates the pending tasks list, if there's no last report or no unfinished task, it says No unfinished tasks.
-- If there are 1 or more pending tasks for the mentioned dates, the pending tasks list mentions those as unfinished since the date mentioned in the last report.
-- A final LLM call merges the initial report and the pending tasks list: if a previously pending task is not discussed or not discussed as completed in the new transcript, it stays pending in the final report since the date mentioned in the pending tasks list.
-- This final report is now stored in the database as the transcript report for that date and also sent to the integrated messaging apps( Email & Slack ).
+- A fallback LLM approach is used here : OpenAI -> Gemini -> Groq to avoid failures — each call tries the next provider only if the previous one throws.
+- **Call 1** (fires right after ingestion): the transcript is summarized and tasks are extracted as schema-validated JSON (`{ summary, tasks: [{ description, status }] }`), not free text — this is what actually gets stored as the initial `Report`.
+- Before the pending-task call, the backend fetches the org's previous `Report` itself (plain server code — `await Report.findOne({ organizationId }).sort({ createdAt: -1 })`), **not** as an LLM-invoked tool.
+- **Call 2**: given the previous report's tasks/pending tasks and the new summary/tasks, the LLM decides which previously-pending tasks are still unfinished (schema-validated `{ pendingTasksFromPrevious: [{ description, sinceDate }] }`). If there's no previous report or nothing is still pending, this is an empty list.
+- This is 2 LLM calls total per transcript, not 3 — the "initial report" and "final merged report" are the same `Report` document, populated in two steps (tasks from call 1, `pendingTasksFromPrevious` from call 2).
+- The report is stored in the database as the transcript report for that date. Sending it to Slack & Email is Phase 8 (not built yet).
 
 ## Dashboard AI Assistant
 
@@ -137,6 +138,15 @@ All collections use Mongoose `{ timestamps: true }` (adds `createdAt`/`updatedAt
     widgetKey : String, required, unique
                 -- public embed key used to authenticate the anonymous
                    website widget to the backend (no user session exists)
+    driveConnectedEmail : String, default null
+    driveRefreshTokenEncrypted : String, default null
+                -- AES-256-GCM encrypted; see src/lib/crypto/tokenCipher.ts
+    driveWatchFolderId : String, default null
+    driveChangesPageToken : String, default null
+    driveWatchChannelId : String, default null
+    driveWatchResourceId : String, default null
+    driveWatchChannelToken : String, default null
+    driveWatchExpiration : Date, default null
     createdAt / updatedAt : timestamps
 }
 ```
@@ -183,6 +193,8 @@ OAuth account/session data (provider, tokens) lives in NextAuth's own
     meetingDate : Date, required
                   -- when the Meet call happened, distinct from createdAt
                      (when the backend ingested the doc)
+    driveFileId : String, unique, sparse, default null
+                  -- dedupes against re-processing the same Drive file
     createdAt / updatedAt : timestamps
 }
 ```
@@ -269,7 +281,8 @@ OAuth account/session data (provider, tokens) lives in NextAuth's own
 - Sign In
 - View Invitations page
 - Individual transcript report page
-- Navbar ( visible only after signing in ) contains the link to all the pages : Dashboard, profile, invitations
+- Settings page (manager connects/disconnects the organization's Google Drive integration)
+- Navbar ( visible only after signing in ) contains the link to all the pages : Dashboard, profile, invitations, settings
 
 The public widget and its lead capture form are **not** dashboard pages —
 they are a small embeddable script served for organizations to place on

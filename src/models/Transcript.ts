@@ -7,6 +7,9 @@ const transcriptSchema = new Schema(
     // When the Meet call happened, distinct from createdAt (when the
     // backend ingested the doc from Google Drive).
     meetingDate: { type: Date, required: true },
+    // Drive file ID this was ingested from — dedupes against re-processing
+    // the same file if a webhook fires more than once for it.
+    driveFileId: { type: String, default: null, unique: true, sparse: true },
   },
   { timestamps: true }
 );

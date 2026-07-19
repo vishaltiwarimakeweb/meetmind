@@ -7,28 +7,34 @@ and sends the final report to Slack and email. An AI assistant lets team
 members ask questions about past meetings using their organization's own
 transcripts (RAG).
 
-## Current features (Phases 0–2)
+## Current features (Phases 0–6)
 
 - **Authentication** — Google/GitHub OAuth via Auth.js v5. No passwords.
 - **Organization onboarding** — the first person to sign in creates an
   organization and becomes its manager.
 - **Member invitations** — managers invite teammates by email (sent via
   Brevo); accepting the link joins them to the organization.
-- **Dashboard shell** — authenticated layout with navigation, an empty
-  report list, and a read-only profile page.
+- **Dashboard shell** — authenticated layout with navigation, a paginated
+  report list, individual report pages, and a read-only profile page.
+- **Google Drive ingestion** — a manager connects Google Drive; new Meet
+  transcripts are detected via a Drive webhook and downloaded automatically.
+- **AI report generation** — each new transcript is summarized into tasks
+  and compared against the previous report to track what's still pending,
+  with an OpenAI → Gemini → Groq fallback chain.
 
-Meeting ingestion, AI report generation, messaging integration, the AI
-assistant, and the public website widget are not built yet — see
-`docs/PRE_BUILD_PLAN.md` for the full roadmap and `docs/PROGRESS.md` for
-current status.
+Messaging integration, the internal AI assistant, and the public website
+widget are not built yet — see `docs/PRE_BUILD_PLAN.md` for the full
+roadmap and `docs/PROGRESS.md` for current status.
 
 ## Tech stack
 
 - Next.js (App Router) + TypeScript + Tailwind CSS
 - Auth.js v5 (`next-auth@beta`) with `@auth/mongodb-adapter`
 - MongoDB + Mongoose
+- Google Drive API (`googleapis`) for transcript ingestion
+- Vercel AI SDK (`ai`, `@ai-sdk/openai`, `@ai-sdk/google`, `@ai-sdk/groq`) for report generation
 - Brevo for transactional email
-- Vercel for deployment
+- Vercel for deployment (including a daily Cron job for Drive watch renewal)
 
 ## Running locally
 

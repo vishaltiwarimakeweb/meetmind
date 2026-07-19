@@ -51,3 +51,46 @@ Acknowledge once you've finished reading them, check PROGRESS.md and continue bu
   could not be exercised in a browser this session — only typecheck, lint,
   build, and curl-based smoke tests of the routes that don't need live
   data/auth. See `docs/PROGRESS.md` for exactly what's unverified.
+
+# 2026-07-19 — Phases 4–6 (Drive ingestion + report generation)
+
+- **Asked before building, per the "ask on vague requirements" rule**:
+  whose Drive gets watched, how transcript files get matched, and how the
+  refresh token is stored — all three materially change the architecture
+  and security posture. User picked all three recommended options: (1) a
+  manager connects Drive separately (not a broader consent for every
+  member at sign-in), (2) watched folder + filename pattern rather than
+  scanning the whole Drive, (3) encrypt the refresh token at rest rather
+  than storing it plaintext.
+- **Simplified from 3 LLM calls to 2**: `PRE_BUILD_PLAN.md`'s prose
+  description implied 3 sequential LLM calls (summarize, find pending,
+  merge). The Phase 5/6 breakdown in the same doc's Implementation
+  Criteria only describes 2 ("single LLM call" for Phase 5, one more
+  "second LLM call ... to merge" for Phase 6) — built to the phase
+  breakdown, not the earlier prose, and updated the prose section to match
+  so the two don't contradict each other anymore.
+- **`.env.local` timing gotcha**: the user said "all credentials have been
+  placed in .env.local" for this session, but that was filled in against
+  the *previous* `.env.example` (Mongo/OAuth/Brevo only) — this session
+  added five more required vars (`DRIVE_TOKEN_ENCRYPTION_KEY`,
+  `CRON_SECRET`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`) that
+  are almost certainly still missing. Don't assume "credentials are in
+  place" carries forward to vars added in a later session.
+- **Real Mongo connectivity confirmed this session** (see
+  `docs/PROGRESS.md` for the exact evidence) — the previous session's
+  `ECONNREFUSED` limitation is gone now that a real `.env.local` exists,
+  though OAuth/Drive/LLM flows still need a real browser to verify, which
+  this environment doesn't have.
+- **Known accepted gap, not a bug**: report generation runs synchronously
+  inside the Drive webhook HTTP handler (no job queue). Could exceed
+  Vercel's default serverless timeout for a long transcript. Deliberately
+  deferred rather than adding queue infrastructure speculatively — flagged
+  in `docs/HOW_IT_WORKS.md` and `docs/PROGRESS.md` as a revisit-if-it-
+  becomes-a-problem item, not solved now, per the KISS/YAGNI rule.
+- **Branching**: `feature/foundation-auth-invitations` (Phases 0–2) still
+  isn't pushed (no git credentials in this sandbox, unchanged from last
+  session). This session's branch,
+  `feature/drive-ingestion-report-generation`, was created from that
+  branch's tip rather than from `main`, since branching from `main` would
+  have silently dropped Phases 0–2. Both need pushing, in order — see
+  `docs/PROGRESS.md`.
