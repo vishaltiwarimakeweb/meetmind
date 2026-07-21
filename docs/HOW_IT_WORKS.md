@@ -111,10 +111,20 @@ internal meeting transcripts.
 
 ## Embeddings & RAG (shared infrastructure for Phases 7 & 9)
 
-- `src/lib/ai/embeddings.ts` chunks text (~1500 chars, 200 overlap),
-  embeds each chunk with OpenAI `text-embedding-3-small` (1536 dims), and
-  stores them in the `Embedding` collection with `organizationId` +
-  `sourceType` (`transcript` | `report` | `knowledgeBaseDoc`).
+- `src/lib/ai/embeddings.ts` chunks text (~1500 chars, 200 overlap) and
+  embeds each chunk via a fallback chain — OpenAI `text-embedding-3-small`
+  first, falling through to Gemini `gemini-embedding-001` on failure
+  (Groq has no embedding models, so unlike the text-generation fallback in
+  `providers.ts` this one only has two providers). Gemini is forced to
+  `outputDimensionality: 1536` via `providerOptions` so both providers
+  produce vectors compatible with the one shared Atlas index — a
+  `assertDimensions` check fails loudly rather than silently storing a
+  wrong-sized vector if that ever drifts. Results are stored in the
+  `Embedding` collection with `organizationId` + `sourceType`
+  (`transcript` | `report` | `knowledgeBaseDoc`).
+  Verified live: with the real `OPENAI_API_KEY` quota-exhausted, both the
+  embedding step and the answer-generation step correctly fell through to
+  Gemini and returned a real, grounded reply — see `docs/NOTES.md`.
 - Retrieval runs an Atlas Vector Search `$vectorSearch` aggregation,
   **always** pre-filtered by `organizationId`, and by `sourceType` when the
   caller needs isolation (the public widget only ever searches
