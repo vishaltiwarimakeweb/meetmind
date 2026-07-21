@@ -27,6 +27,9 @@ export default function Navbar({ userName }: { userName?: string | null }) {
           <Link href="/dashboard/knowledge-base" className={navLinkClass}>
             Knowledge base
           </Link>
+          <Link href="/dashboard/leads" className={navLinkClass}>
+            Leads
+          </Link>
           <Link href="/dashboard/settings" className={navLinkClass}>
             Settings
           </Link>

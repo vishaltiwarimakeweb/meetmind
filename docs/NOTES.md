@@ -103,6 +103,21 @@ Acknowledge once you've finished reading them, check PROGRESS.md and continue bu
   guessed at, since this genuinely blocks Phases 7 & 9 if wrong and can
   only be confirmed against the user's actual cluster.
 
+# 2026-07-21 — Phases 10–11 (final two)
+
+- **Atlas M0 tier confirmed working** by the user directly — the
+  open question from the Phase 7–9 session is resolved; docs updated to
+  state this as fact rather than an unconfirmed caveat.
+- **Session name goes stale after profile edits — needed a jwt callback
+  fix, not just a new page**: `session.user.name` is normally seeded once
+  from the OAuth profile at sign-in and never touched again. Editing the
+  name in our own `User` collection doesn't change that cached JWT value
+  by itself. Fixed by having `src/auth.ts`'s `jwt` callback also refresh
+  `token.name` from the DB whenever it refreshes org data, and calling
+  `unstable_update({})` in `updateProfile` (same pattern already
+  established for onboarding). Worth remembering for any other
+  user-editable field that ends up cached in the session/JWT.
+
 # 2026-07-19 — Phases 4–6 (Drive ingestion + report generation)
 
 - **Asked before building, per the "ask on vague requirements" rule**:
