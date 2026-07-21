@@ -36,6 +36,9 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
         token.dbUserId = dbUser._id.toString();
         token.organizationId = dbUser.organizationId ? dbUser.organizationId.toString() : null;
         token.isManager = dbUser.isManager;
+        // Our own name (editable via /dashboard/profile/edit) takes over
+        // from the OAuth-provided name NextAuth seeds by default.
+        token.name = dbUser.name;
       }
       return token;
     },
@@ -43,6 +46,7 @@ export const { handlers, auth, signIn, signOut, unstable_update } = NextAuth({
       session.user.id = token.dbUserId as string;
       session.user.organizationId = (token.organizationId as string | null) ?? null;
       session.user.isManager = Boolean(token.isManager);
+      if (token.name) session.user.name = token.name;
       return session;
     },
   },

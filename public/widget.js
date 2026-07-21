@@ -34,6 +34,85 @@
   header.style.cssText =
     "padding:12px 16px;font-size:14px;font-weight:600;border-bottom:1px solid #e4e4e7;color:#18181b;";
 
+  // Lead capture — rendered alongside the chat, never gating it.
+  var leadSubmitted = localStorage.getItem("meetmind_widget_lead_submitted") === "1";
+
+  var leadBar = document.createElement("div");
+  leadBar.style.cssText = "border-bottom:1px solid #e4e4e7;background:#fafafa;";
+
+  var leadToggle = document.createElement("button");
+  leadToggle.textContent = leadSubmitted
+    ? "✓ Thanks — we'll be in touch!"
+    : "✉️ Leave your email so we can follow up";
+  leadToggle.disabled = leadSubmitted;
+  leadToggle.style.cssText =
+    "width:100%;text-align:left;padding:8px 16px;background:transparent;border:none;" +
+    "font-size:12px;color:#52525b;" +
+    (leadSubmitted ? "cursor:default;" : "cursor:pointer;");
+
+  var leadForm = document.createElement("div");
+  leadForm.style.cssText = "display:none;flex-direction:column;gap:6px;padding:0 16px 10px;";
+
+  var leadNameInput = document.createElement("input");
+  leadNameInput.placeholder = "Your name";
+  leadNameInput.style.cssText =
+    "padding:6px 8px;border:1px solid #d4d4d8;border-radius:6px;font-size:13px;outline:none;color:#18181b;";
+
+  var leadEmailInput = document.createElement("input");
+  leadEmailInput.placeholder = "Your email";
+  leadEmailInput.type = "email";
+  leadEmailInput.style.cssText = leadNameInput.style.cssText;
+
+  var leadSubmitBtn = document.createElement("button");
+  leadSubmitBtn.textContent = "Submit";
+  leadSubmitBtn.style.cssText =
+    "align-self:flex-start;padding:6px 12px;border:none;border-radius:6px;" +
+    "background:#18181b;color:#fff;cursor:pointer;font-size:13px;";
+
+  leadForm.appendChild(leadNameInput);
+  leadForm.appendChild(leadEmailInput);
+  leadForm.appendChild(leadSubmitBtn);
+  leadBar.appendChild(leadToggle);
+  leadBar.appendChild(leadForm);
+
+  if (!leadSubmitted) {
+    leadToggle.addEventListener("click", function () {
+      leadForm.style.display = leadForm.style.display === "none" ? "flex" : "none";
+    });
+
+    leadSubmitBtn.addEventListener("click", function () {
+      var name = leadNameInput.value.trim();
+      var email = leadEmailInput.value.trim();
+      if (!name || !email) return;
+
+      leadSubmitBtn.disabled = true;
+      fetch(apiBase + "/api/widget/lead", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ widgetKey: widgetKey, sessionId: sessionId, name: name, email: email }),
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            return { ok: res.ok, data: data };
+          });
+        })
+        .then(function (result) {
+          if (result.ok) {
+            localStorage.setItem("meetmind_widget_lead_submitted", "1");
+            leadForm.style.display = "none";
+            leadToggle.textContent = "✓ Thanks — we'll be in touch!";
+            leadToggle.disabled = true;
+            leadToggle.style.cursor = "default";
+          } else {
+            leadSubmitBtn.disabled = false;
+          }
+        })
+        .catch(function () {
+          leadSubmitBtn.disabled = false;
+        });
+    });
+  }
+
   var messagesEl = document.createElement("div");
   messagesEl.style.cssText = "flex:1;overflow-y:auto;padding:12px;font-size:14px;";
 
@@ -53,6 +132,7 @@
   inputRow.appendChild(input);
   inputRow.appendChild(sendBtn);
   panel.appendChild(header);
+  panel.appendChild(leadBar);
   panel.appendChild(messagesEl);
   panel.appendChild(inputRow);
 

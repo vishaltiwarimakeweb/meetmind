@@ -131,10 +131,8 @@ internal meeting transcripts.
     ]
   }
   ```
-  MongoDB's own docs disagree on whether the free M0 tier supports Vector
-  Search at all (one page says yes with a one-index limit, another says
-  M10+ only) — confirm on your actual cluster; upgrade if the index
-  creation UI doesn't offer it. Until this index exists, `searchSimilarChunks`
+  Confirmed working on the free M0 tier (one vector index limit, which is
+  all this app needs). Until this index exists, `searchSimilarChunks`
   will error, which is caught (non-fatal) everywhere it's called except the
   chat endpoints themselves, where it'll surface as a failed reply.
 
@@ -192,7 +190,32 @@ internal meeting transcripts.
   `sessionId` generated client-side (persisted in the visitor's
   `localStorage`), since widget visitors have no account.
 
-## Not yet implemented
+## Public widget — lead capture (Phase 10)
 
-Lead capture alongside the public widget (Phase 10) and profile editing
-(Phase 11) are planned in `docs/PRE_BUILD_PLAN.md` but not built.
+- A compact "Leave your email" section renders inside the widget panel,
+  between the header and the chat messages — **alongside** the chat, not
+  gating it; visitors can ignore it entirely and just chat.
+- Submitting posts to `/api/widget/lead` (same public/CORS/widgetKey-auth
+  pattern as `/api/widget/chat`), creating a `Lead` document. The widget
+  remembers submission in the visitor's `localStorage`
+  (`meetmind_widget_lead_submitted`) so it doesn't ask again.
+- Managers see captured leads at `/dashboard/leads`.
+
+## Profile editing (Phase 11)
+
+- `/dashboard/profile/edit` lets a user change their display name
+  (`minlength: 2`, matching the `User` schema); email stays read-only
+  since it's tied to the OAuth identity.
+- The session JWT caches `name` (set at sign-in from the OAuth profile),
+  so `src/auth.ts`'s `jwt` callback now also refreshes it from the DB
+  `User` record whenever a refresh is triggered — the same
+  `unstable_update({})` pattern already used by onboarding — otherwise the
+  Navbar would keep showing the old name until the next full sign-in.
+
+## Roadmap status
+
+All 12 phases in `docs/PRE_BUILD_PLAN.md` (0–11) are now implemented.
+Remaining work is polish/hardening rather than new phases — see
+`docs/PROGRESS.md` for what's unverified and any follow-ups worth
+revisiting (e.g. the synchronous report-generation-inside-webhook
+limitation noted in Phase 4).
