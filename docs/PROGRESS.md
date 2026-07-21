@@ -1,47 +1,58 @@
 # Progress
 
-## Done — Phases 0–2 (branch `feature/foundation-auth-invitations`, unpushed — see note below)
+## Done — Phases 0–9
 
-- Foundation, Auth.js v5 + org onboarding, member invitations, dashboard shell. See prior entry history / git log for detail; unchanged this session except where noted below.
+All on branch `feature/drive-ingestion-report-generation` (stacked on the
+still-unpushed `feature/foundation-auth-invitations`, see the branch note
+below) — this session added Phases 7–9 on top of the already-committed
+Phases 0–6.
 
-## Done — Phases 4–6 (branch `feature/drive-ingestion-report-generation`, stacked on top of the branch above)
+- **Phases 0–2**: foundation, Auth.js v5 + org onboarding, member invitations.
+- **Phases 4–6**: Google Drive webhook ingestion, AI report generation
+  (OpenAI → Gemini → Groq fallback), pending-task comparison.
+- **Phase 7 — Dashboard AI assistant**: `src/lib/ai/embeddings.ts` chunks
+  and embeds transcripts/reports (OpenAI `text-embedding-3-small`) into the
+  `Embedding` collection; a floating chat widget
+  (`src/components/ChatWidget.tsx`) on every dashboard page answers
+  RAG-only from org-scoped Atlas Vector Search results
+  (`src/app/dashboard/assistant/actions.ts`).
+- **Phase 8 — Messaging integration**: finished reports trigger
+  `src/lib/messaging/notifyReport.ts`, which emails every org member
+  (Brevo) and posts to Slack via an Incoming Webhook URL the manager
+  configures on `/dashboard/settings`. Never throws — a delivery failure
+  doesn't undo the report.
+- **Phase 9 — Public widget (knowledge base)**: managers curate
+  `KnowledgeBaseDoc` entries at `/dashboard/knowledge-base`, embedded the
+  same way as transcripts/reports but tagged `sourceType:
+  "knowledgeBaseDoc"`. `public/widget.js` (plain JS, no build step) is
+  embeddable on any external site and talks to the public, CORS-open
+  `/api/widget/chat`, authenticated via the organization's `widgetKey`.
+  That endpoint's vector search is hardcoded to `knowledgeBaseDoc` only —
+  it has no code path to reach internal transcripts/reports.
 
-- **Google Drive ingestion (Phase 4)**: manager-initiated Drive connection
-  (`/dashboard/settings`, separate OAuth consent from sign-in), encrypted
-  refresh token storage, `changes.watch` webhook (`/api/drive/webhook`),
-  folder + filename-based transcript matching, dedupe via
-  `Transcript.driveFileId`, and daily Cron-based channel renewal
-  (`/api/cron/renew-drive-watch` + `vercel.json`). Design decisions
-  (manager-connects, watched-folder+filename matching, encrypted token
-  storage) were confirmed with the user before building — see
-  `docs/NOTES.md`.
-- **Report generation (Phase 5)**: `src/lib/ai/generateReport.ts` calls
-  the LLM (OpenAI → Gemini → Groq fallback, `src/lib/ai/providers.ts`)
-  with `generateObject` + Zod schemas to summarize the transcript and
-  extract tasks.
-- **Pending-task comparison (Phase 6)**: a second LLM call compares
-  against the organization's previous report (fetched with a plain query,
-  not a tool call) to populate `pendingTasksFromPrevious`. This runs
-  automatically right after ingestion — Phases 5 and 6 are one pipeline in
-  the code, triggered together per transcript.
-- **Dashboard**: report list is now paginated (5/page, per Backend Rules)
-  and links to a new individual report page
-  (`/dashboard/reports/[id]`, scoped to the caller's `organizationId`).
-- `.env.example` updated with `DRIVE_TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`,
-  `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`. **These are new this
-  session — the `.env.local` provided at the start of this session was
-  populated before these existed, so it almost certainly does not have
-  them yet.**
+## ⚠️ Action required before any of Phases 7 & 9 will work: Atlas Vector Search index
+
+Both the dashboard assistant and the public widget depend on a
+`$vectorSearch` aggregation against the `embeddings` collection, which
+requires a manually-created Atlas Search index — **this cannot be created
+from application code**, only from the Atlas UI/API. Exact index name and
+JSON definition are in `docs/HOW_IT_WORKS.md`. Until it exists, both chat
+features will return a generic "something went wrong" — check your
+server logs, you'll see the `$vectorSearch`/index-not-found error there.
+
+MongoDB's own docs disagreed with each other on whether the free M0 tier
+supports Vector Search at all (one page said yes with a one-index limit,
+another said M10+ only) — this app only ever needs one index, so M0
+*should* be fine per the more permissive source, but confirm against your
+actual cluster before assuming it'll work.
 
 ## ⚠️ Branch note — previous branch still hasn't been pushed
 
-`feature/foundation-auth-invitations` (Phases 0–2) was never pushed —
-this sandbox has no GitHub credentials (`git push` fails with "could not
-read Username", `gh` isn't installed) and that hasn't changed this
-session. This session's work is on
-`feature/drive-ingestion-report-generation`, branched from the tip of the
-unpushed branch (not from `main`), so it contains Phases 0–2 *and* 4–6
-together. **You'll need to push both, in order**, e.g.:
+Unchanged from last session: `feature/foundation-auth-invitations`
+(Phases 0–2) was never pushed — this sandbox still has no GitHub
+credentials. This session's work continues on
+`feature/drive-ingestion-report-generation`. Push both, in order, when you
+have credentials available:
 
 ```bash
 git push -u origin feature/foundation-auth-invitations
@@ -49,51 +60,40 @@ git push -u origin feature/drive-ingestion-report-generation
 ```
 
 Open the PR for `feature/foundation-auth-invitations` against `main`
-first; open `feature/drive-ingestion-report-generation`'s PR against
-`feature/foundation-auth-invitations` (or wait until the first merges,
-then retarget it at `main`) — otherwise its diff will include the Phase
-0–2 changes too.
+first; open `feature/drive-ingestion-report-generation`'s PR against it
+(or wait until the first merges, then retarget at `main`).
 
 ## Verified this session
 
-- `npx tsc --noEmit` and `npm run lint` — clean, no errors/warnings.
+- `npx tsc --noEmit` and `npm run lint` — clean.
 - `npm run build` — succeeds.
-- **Real MongoDB connectivity confirmed**: with the `.env.local` you
-  provided, `/invite/doesnotexist` correctly queried MongoDB and rendered
-  the "invalid or expired" state (previously this failed with
-  `ECONNREFUSED` against a fake local Mongo). `/api/auth/providers` also
-  confirmed Auth.js booted correctly with real Google/GitHub client
-  credentials and the MongoDB adapter.
-- Route/authorization smoke tests via curl: unauthenticated `/dashboard`
-  redirects to `/signin` (307); `/api/integrations/google-drive/connect`
-  correctly 403s when not a manager; `/api/cron/renew-drive-watch`
-  correctly 401s without the cron secret; `/api/drive/webhook` safely
-  no-ops (200) on a request with no channel header.
+- Dev server smoke tests via curl: `/widget.js` serves (200); CORS
+  preflight (`OPTIONS /api/widget/chat`) returns correct
+  `Access-Control-Allow-*` headers; `POST /api/widget/chat` with missing
+  fields 400s without touching the database; unauthenticated
+  `/dashboard/knowledge-base` redirects to `/signin` (307).
 
-## Not verified — needs a browser + the new env vars
+## Not verified — needs the Atlas index + a browser + real conversations
 
-This sandbox has no browser automation tool, so the following need manual
-verification once you add the new env vars above:
+- The Atlas Vector Search index doesn't exist yet in this environment (see
+  above), so no chat request — dashboard assistant or public widget — has
+  actually completed successfully. Everything downstream of "index exists"
+  (retrieval quality, RAG answer quality, the embed script rendering
+  correctly on a real external page) is unverified.
+- Slack/email delivery — needs a real Slack Incoming Webhook URL pasted
+  into Settings and a real transcript flowing through ingestion to trigger
+  a report.
+- Real Drive webhook delivery end-to-end, still blocked on the ngrok
+  tunnel you were setting up last session (per your "I'll configure this
+  later").
 
-- The actual Google sign-in round trip end to end (this was also true
-  last session, still unverified).
-- Connecting Google Drive from `/dashboard/settings` (needs a real Google
-  account with Meet transcripts and the new `DRIVE_TOKEN_ENCRYPTION_KEY`).
-- A real webhook delivery from Google → a new `Transcript` → a generated
-  `Report` appearing on `/dashboard`. Since Drive's webhook needs a
-  publicly reachable HTTPS URL, this can only be tested on a real
-  deployment (or via a tunnel like ngrok for local dev), not in this
-  sandbox.
-- Whether `gpt-5` / `gemini-2.5-flash` / `moonshotai/kimi-k2-instruct-0905`
-  (the exact model IDs used, confirmed against live provider docs this
-  session, not memory) are the models you actually want — swap in
-  `src/lib/ai/providers.ts` if not.
+## Next up — Phases 10–11 (final batch)
 
-## Next up — Phase 7 (Dashboard AI assistant)
-
-- RAG-only chat widget on authenticated pages, embeddings over
-  `Transcript`/`Report` into the `Embedding` collection, org-scoped
-  Atlas Vector Search. Needs a decision on the embedding model/provider
-  before starting (can reuse OpenAI/Gemini, or a dedicated embeddings
-  model) and confirmation that MongoDB Atlas Vector Search is available
-  on your cluster tier.
+- **Phase 10 — Public widget: lead capture**. Needs a decision: does the
+  lead form gate the chat (must submit before chatting) or sit alongside
+  it as an optional CTA? Both are reasonable; this changes the widget
+  script and the `Lead` creation flow.
+- **Phase 11 — Profile editing**. Straightforward — extend the existing
+  read-only `/dashboard/profile` page with an editable name field and a
+  server action, following the same patterns already used elsewhere
+  (Organization name editing may also belong here for managers).

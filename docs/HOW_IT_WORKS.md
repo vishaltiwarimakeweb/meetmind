@@ -109,8 +109,90 @@ internal meeting transcripts.
   guessing an ID.
 - Slack/email delivery of the finished report is Phase 8 — not built yet.
 
+## Embeddings & RAG (shared infrastructure for Phases 7 & 9)
+
+- `src/lib/ai/embeddings.ts` chunks text (~1500 chars, 200 overlap),
+  embeds each chunk with OpenAI `text-embedding-3-small` (1536 dims), and
+  stores them in the `Embedding` collection with `organizationId` +
+  `sourceType` (`transcript` | `report` | `knowledgeBaseDoc`).
+- Retrieval runs an Atlas Vector Search `$vectorSearch` aggregation,
+  **always** pre-filtered by `organizationId`, and by `sourceType` when the
+  caller needs isolation (the public widget only ever searches
+  `knowledgeBaseDoc` — see Phase 9 below).
+- **Requires a one-time manual setup step this code cannot do for you**:
+  create an Atlas Vector Search index named `embedding_vector_index` on the
+  `embeddings` collection:
+  ```json
+  {
+    "fields": [
+      { "type": "vector", "path": "vector", "numDimensions": 1536, "similarity": "cosine" },
+      { "type": "filter", "path": "organizationId" },
+      { "type": "filter", "path": "sourceType" }
+    ]
+  }
+  ```
+  MongoDB's own docs disagree on whether the free M0 tier supports Vector
+  Search at all (one page says yes with a one-index limit, another says
+  M10+ only) — confirm on your actual cluster; upgrade if the index
+  creation UI doesn't offer it. Until this index exists, `searchSimilarChunks`
+  will error, which is caught (non-fatal) everywhere it's called except the
+  chat endpoints themselves, where it'll surface as a failed reply.
+
+## Dashboard AI assistant (Phase 7)
+
+- A floating chat bubble (`src/components/ChatWidget.tsx`) on every
+  `/dashboard/*` page, backed by `src/app/dashboard/assistant/actions.ts`.
+- RAG-only, no tool-calling: embeds the question, vector-searches
+  `transcript`/`report` chunks scoped to the caller's `organizationId`,
+  and answers from that context via `generateTextWithFallback`
+  (OpenAI → Gemini → Groq, same chain as report generation).
+  If nothing relevant is found, the model is told to say so rather than
+  guess.
+- Conversation history is stored in `Message` (`sessionId: "dashboard:<userId>"`,
+  `forUser` set) and reloaded when the widget opens.
+
+## Messaging integration (Phase 8)
+
+- Fires automatically at the end of `generateReportForTranscript`
+  (`src/lib/messaging/notifyReport.ts`) — never throws, since a delivery
+  failure shouldn't undo a report that already exists in the database.
+- **Email**: every member of the organization gets an individual email via
+  Brevo (`sendReportEmail` in `src/lib/email/brevo.ts`) — looped per
+  recipient rather than one email with everyone in `to`/`bcc`, simplest
+  option for MVP-sized orgs.
+- **Slack**: a manager pastes a Slack **Incoming Webhook URL** (from
+  `/dashboard/settings`) into the `Organization.slackWebhookUrl` field;
+  `src/lib/messaging/slack.ts` POSTs a simple text message to it. Chosen
+  over a full Slack OAuth app specifically to avoid Slack's app-review/
+  installation flow for an MVP — no bot token, no channel picker, just a
+  webhook URL from the org's own Slack settings.
+
+## Public website widget — knowledge base (Phase 9)
+
+- Managers curate `KnowledgeBaseDoc` entries at `/dashboard/knowledge-base`
+  (title + content); each is chunked/embedded the same way as transcripts
+  and reports, but tagged `sourceType: "knowledgeBaseDoc"`.
+- The embed snippet shown on that page (`<script src=".../widget.js"
+  data-widget-key="...">`) points at a plain static file,
+  `public/widget.js` — vanilla JS, no framework/build step, so it can be
+  dropped into any external site regardless of what that site is built
+  with. It renders a floating chat bubble and posts to
+  `/api/widget/chat`.
+- `/api/widget/chat` (`src/app/api/widget/chat/route.ts`) is public (no
+  session) and CORS-open (`Access-Control-Allow-Origin: *`), since it's
+  called from arbitrary third-party origins. Authorization instead comes
+  from the organization's `widgetKey` in the request body — **never** the
+  caller's origin, which can't be trusted.
+- **Isolation boundary**: this endpoint's vector search is hardcoded to
+  `sourceTypes: ["knowledgeBaseDoc"]`. It has no code path to reach
+  `transcript`/`report` embeddings, so a public website visitor can never
+  see anything from internal meetings — this was the core security
+  requirement flagged during the original architecture review.
+- Visitor conversations are stored in `Message` with `forUser: null` and a
+  `sessionId` generated client-side (persisted in the visitor's
+  `localStorage`), since widget visitors have no account.
+
 ## Not yet implemented
 
-Slack/email report delivery, the internal RAG-based dashboard AI
-assistant, and the public website widget + lead capture are planned in
-`docs/PRE_BUILD_PLAN.md` (Phases 7–11) but not built.
+Lead capture alongside the public widget (Phase 10) and profile editing
+(Phase 11) are planned in `docs/PRE_BUILD_PLAN.md` but not built.

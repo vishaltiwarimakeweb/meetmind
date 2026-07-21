@@ -1,4 +1,4 @@
-import { generateObject } from "ai";
+import { generateObject, generateText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
@@ -33,6 +33,31 @@ export async function generateWithFallback<T>({
     try {
       const { object } = await generateObject({ model, schema, system, prompt });
       return object;
+    } catch (error) {
+      console.error(`LLM provider "${name}" failed, trying next:`, error);
+      lastError = error;
+    }
+  }
+
+  throw new Error(`All LLM providers failed. Last error: ${String(lastError)}`);
+}
+
+// Same fallback chain, but for free-text answers (the RAG chat assistants)
+// instead of schema-validated extraction. Still no tool-calling — the model
+// only answers from the prompt/context it's given.
+export async function generateTextWithFallback({
+  system,
+  prompt,
+}: {
+  system: string;
+  prompt: string;
+}): Promise<string> {
+  let lastError: unknown;
+
+  for (const { name, model } of FALLBACK_MODELS) {
+    try {
+      const { text } = await generateText({ model, system, prompt });
+      return text;
     } catch (error) {
       console.error(`LLM provider "${name}" failed, trying next:`, error);
       lastError = error;

@@ -1,9 +1,13 @@
-import { HardDrive, CheckCircle2, AlertTriangle } from "lucide-react";
+import { HardDrive, CheckCircle2, AlertTriangle, MessageSquare } from "lucide-react";
 import { auth } from "@/auth";
 import { connectMongoose } from "@/lib/db/mongoose";
 import { OrganizationModel } from "@/models/Organization";
 import { renewDriveWatchIfNeeded } from "@/lib/drive/renew";
-import { disconnectGoogleDrive, setDriveWatchFolderOverride } from "./actions";
+import {
+  disconnectGoogleDrive,
+  setDriveWatchFolderOverride,
+  updateSlackWebhook,
+} from "./actions";
 
 const DRIVE_ERROR_MESSAGES: Record<string, string> = {
   unauthorized: "Only a manager can connect Google Drive.",
@@ -36,7 +40,8 @@ export default async function SettingsPage({
     <div className="max-w-lg">
       <h1 className="text-2xl font-semibold text-zinc-900 dark:text-white">Settings</h1>
       <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-        Connect Google Drive so MeetMind can detect new Meet transcripts automatically.
+        Connect Google Drive so MeetMind can detect new Meet transcripts automatically, and
+        choose where finished reports get delivered.
       </p>
 
       {driveConnected && (
@@ -107,6 +112,55 @@ export default async function SettingsPage({
           >
             Connect Google Drive
           </a>
+        )}
+      </div>
+
+      <div className="mt-6 rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="flex items-center gap-3">
+          <MessageSquare className="h-5 w-5 text-zinc-500" />
+          <div>
+            <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              Slack notifications
+            </div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+              {org?.slackWebhookUrl ? "Connected" : "Not connected"}
+            </div>
+          </div>
+        </div>
+
+        {!session?.user.isManager ? (
+          <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
+            Only your organization&apos;s manager can manage this integration.
+          </p>
+        ) : (
+          <form action={updateSlackWebhook} className="mt-4 space-y-2">
+            <label className="block text-xs text-zinc-500 dark:text-zinc-400">
+              Paste a Slack{" "}
+              <a
+                href="https://api.slack.com/messaging/webhooks"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                Incoming Webhook URL
+              </a>{" "}
+              — new reports will be posted there automatically.
+            </label>
+            <div className="flex gap-2">
+              <input
+                name="slackWebhookUrl"
+                placeholder="https://hooks.slack.com/services/..."
+                defaultValue={org?.slackWebhookUrl ?? ""}
+                className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              />
+              <button
+                type="submit"
+                className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                Save
+              </button>
+            </div>
+          </form>
         )}
       </div>
     </div>

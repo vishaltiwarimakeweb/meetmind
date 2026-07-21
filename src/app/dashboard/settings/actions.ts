@@ -55,3 +55,24 @@ export async function setDriveWatchFolderOverride(formData: FormData) {
 
   revalidatePath("/dashboard/settings");
 }
+
+// Slack Incoming Webhook URL for report delivery (Phase 8) — manager-only,
+// re-checked server-side.
+export async function updateSlackWebhook(formData: FormData) {
+  const session = await auth();
+  if (!session?.user?.isManager || !session.user.organizationId) {
+    throw new Error("Only managers can manage messaging integrations.");
+  }
+
+  const webhookUrl = String(formData.get("slackWebhookUrl") ?? "").trim();
+  if (webhookUrl && !webhookUrl.startsWith("https://hooks.slack.com/")) {
+    throw new Error("That doesn't look like a Slack Incoming Webhook URL.");
+  }
+
+  await connectMongoose();
+  await OrganizationModel.findByIdAndUpdate(session.user.organizationId, {
+    slackWebhookUrl: webhookUrl || null,
+  });
+
+  revalidatePath("/dashboard/settings");
+}

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import Navbar from "@/components/Navbar";
+import ChatWidget from "@/components/ChatWidget";
 
 export default async function DashboardLayout({
   children,
@@ -18,6 +19,7 @@ export default async function DashboardLayout({
     <div className="flex min-h-screen flex-col bg-zinc-50 dark:bg-zinc-950">
       <Navbar userName={session.user.name} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">{children}</main>
+      <ChatWidget />
     </div>
   );
 }

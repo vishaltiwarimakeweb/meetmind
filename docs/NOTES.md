@@ -52,6 +52,57 @@ Acknowledge once you've finished reading them, check PROGRESS.md and continue bu
   build, and curl-based smoke tests of the routes that don't need live
   data/auth. See `docs/PROGRESS.md` for exactly what's unverified.
 
+# 2026-07-21 — real secrets pasted into .env.example
+
+- Mid-session, real API keys/secrets (OpenAI, Gemini, Groq, the Drive
+  token encryption key, the cron secret) ended up pasted directly into
+  `.env.example` instead of `.env.local`. `.env.example` is a git-tracked
+  file meant to hold dummy placeholders only — this was caught before any
+  commit happened and reverted to placeholders. Per the project's security
+  rules, `.env.local` is never touched by the assistant in either
+  direction, so real values always have to be moved there by the user
+  manually. **Lesson**: always check `git diff`/`git status` on
+  `.env.example` before committing, in case real values land there again.
+
+# 2026-07-21 — Google OAuth redirect URI mismatches (two separate flows)
+
+- This app uses one Google OAuth client for two independent flows: sign-in
+  (`{AUTH_URL}/api/auth/callback/google`, via Auth.js) and the Drive
+  connect flow (`{NEXT_PUBLIC_APP_URL}/api/integrations/google-drive/callback`,
+  a separate raw OAuth2Client). Google Cloud Console needs **both** URIs
+  registered as "Authorized redirect URIs" on the same client — fixing one
+  doesn't fix the other, and the error message (`redirect_uri_mismatch`)
+  doesn't say which one is missing. Both are now documented as a comment
+  directly above `AUTH_GOOGLE_ID` in `.env.example`.
+- Separately, Drive's `changes.watch` webhook registration flatly rejects
+  non-HTTPS addresses (`WebHook callback must be HTTPS`) — `localhost`
+  can never work as `NEXT_PUBLIC_APP_URL` for the Drive-connect flow, a
+  tunnel (ngrok recommended over localtunnel — localtunnel's first-visit
+  interstitial page would silently break Google's webhook POSTs) or a real
+  deployment is required to test Drive ingestion locally.
+
+# 2026-07-21 — Phases 7–9 design decisions
+
+- **Slack via Incoming Webhook, not a full OAuth app**: `PRE_BUILD_PLAN.md`
+  just said "Slack" without specifying the integration model. Chose a
+  manager-pasted Incoming Webhook URL over a full Slack App (OAuth,
+  bot token, channel picker) — avoids Slack's app review/install flow
+  entirely, which is out of scope for an MVP. Not confirmed with the user
+  before building (unlike the Phase 4 Drive decisions), since it's clearly
+  the simpler/recommended option and the user had signaled a preference
+  for the assistant to proceed with recommended defaults rather than pause
+  repeatedly.
+- **Embeddings provider**: OpenAI `text-embedding-3-small` only, no
+  fallback chain for embeddings (unlike the report/chat LLM calls). Chosen
+  for simplicity — embeddings are comparatively high-uptime, and adding a
+  second provider here would mean managing two different vector
+  dimensionalities against one Atlas index, real added complexity for
+  little MVP benefit.
+- **Atlas Vector Search tier**: MongoDB's own docs contradict each other on
+  M0 (free tier) support — flagged in `docs/PROGRESS.md` rather than
+  guessed at, since this genuinely blocks Phases 7 & 9 if wrong and can
+  only be confirmed against the user's actual cluster.
+
 # 2026-07-19 — Phases 4–6 (Drive ingestion + report generation)
 
 - **Asked before building, per the "ask on vague requirements" rule**:
