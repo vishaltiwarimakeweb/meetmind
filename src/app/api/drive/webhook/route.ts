@@ -6,6 +6,7 @@ import { OrganizationModel, type Organization } from "@/models/Organization";
 import { TranscriptModel } from "@/models/Transcript";
 import { getDriveClientForOrg } from "@/lib/drive/client";
 import { generateReportForTranscript } from "@/lib/ai/generateReport";
+import { embedAndStore } from "@/lib/ai/embeddings";
 
 const TRANSCRIPT_DOC_MIME_TYPE = "application/vnd.google-apps.document";
 
@@ -101,6 +102,17 @@ async function ingestChangeIfTranscript(
     meetingDate: new Date(file.createdTime ?? file.modifiedTime ?? Date.now()),
     driveFileId: file.id,
   });
+
+  try {
+    await embedAndStore({
+      organizationId: org._id.toString(),
+      sourceType: "transcript",
+      sourceId: transcript._id.toString(),
+      text,
+    });
+  } catch (error) {
+    console.error(`Embedding failed for transcript ${transcript._id}:`, error);
+  }
 
   try {
     await generateReportForTranscript(transcript._id.toString());

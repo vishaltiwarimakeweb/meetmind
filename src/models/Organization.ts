@@ -18,6 +18,11 @@ const organizationSchema = new Schema(
     driveWatchResourceId: { type: String, default: null },
     driveWatchChannelToken: { type: String, default: null },
     driveWatchExpiration: { type: Date, default: null },
+
+    // Messaging (Phase 8): a Slack Incoming Webhook URL the manager pastes
+    // in from their own Slack workspace — simpler than a full Slack OAuth
+    // app for MVP, no app review/installation flow needed.
+    slackWebhookUrl: { type: String, default: null },
   },
   { timestamps: true }
 );

@@ -3,6 +3,8 @@ import { connectMongoose } from "@/lib/db/mongoose";
 import { TranscriptModel } from "@/models/Transcript";
 import { ReportModel } from "@/models/Report";
 import { generateWithFallback } from "./providers";
+import { embedAndStore } from "./embeddings";
+import { notifyReportReady } from "@/lib/messaging/notifyReport";
 
 const initialReportSchema = z.object({
   summary: z.string().describe("A concise bullet-point summary of what was discussed."),
@@ -73,11 +75,32 @@ export async function generateReportForTranscript(transcriptId: string) {
     }));
   }
 
-  return ReportModel.create({
+  const report = await ReportModel.create({
     transcriptId: transcript._id,
     organizationId: transcript.organizationId,
     summary: initial.summary,
     tasks: initial.tasks,
     pendingTasksFromPrevious,
   });
+
+  try {
+    const reportText = [
+      initial.summary,
+      ...initial.tasks.map((task) => `Task (${task.status}): ${task.description}`),
+    ].join("\n");
+    await embedAndStore({
+      organizationId: transcript.organizationId.toString(),
+      sourceType: "report",
+      sourceId: report._id.toString(),
+      text: reportText,
+    });
+  } catch (error) {
+    // Non-fatal — the report still exists, it just won't be searchable by
+    // the RAG assistant until this is retried.
+    console.error(`Embedding failed for report ${report._id}:`, error);
+  }
+
+  await notifyReportReady(report);
+
+  return report;
 }

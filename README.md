@@ -7,7 +7,7 @@ and sends the final report to Slack and email. An AI assistant lets team
 members ask questions about past meetings using their organization's own
 transcripts (RAG).
 
-## Current features (Phases 0–6)
+## Current features (Phases 0–9)
 
 - **Authentication** — Google/GitHub OAuth via Auth.js v5. No passwords.
 - **Organization onboarding** — the first person to sign in creates an
@@ -21,10 +21,18 @@ transcripts (RAG).
 - **AI report generation** — each new transcript is summarized into tasks
   and compared against the previous report to track what's still pending,
   with an OpenAI → Gemini → Groq fallback chain.
+- **Dashboard AI assistant** — a RAG-only chat widget on every dashboard
+  page, grounded in the organization's own transcripts/reports.
+- **Messaging integration** — finished reports are emailed to every member
+  and posted to Slack via an Incoming Webhook the manager configures.
+- **Public website widget (knowledge base)** — an embeddable script
+  (`public/widget.js`) organizations can drop on their own website; it
+  answers only from manager-curated `KnowledgeBaseDoc` content, never
+  internal meeting data.
 
-Messaging integration, the internal AI assistant, and the public website
-widget are not built yet — see `docs/PRE_BUILD_PLAN.md` for the full
-roadmap and `docs/PROGRESS.md` for current status.
+Lead capture alongside the widget and profile editing are not built yet —
+see `docs/PRE_BUILD_PLAN.md` for the full roadmap and `docs/PROGRESS.md`
+for current status.
 
 ## Tech stack
 
@@ -32,7 +40,10 @@ roadmap and `docs/PROGRESS.md` for current status.
 - Auth.js v5 (`next-auth@beta`) with `@auth/mongodb-adapter`
 - MongoDB + Mongoose
 - Google Drive API (`googleapis`) for transcript ingestion
-- Vercel AI SDK (`ai`, `@ai-sdk/openai`, `@ai-sdk/google`, `@ai-sdk/groq`) for report generation
+- Vercel AI SDK (`ai`, `@ai-sdk/openai`, `@ai-sdk/google`, `@ai-sdk/groq`) for
+  report generation, embeddings, and the RAG assistants
+- MongoDB Atlas Vector Search for semantic search over embeddings (needs a
+  one-time index setup — see `docs/HOW_IT_WORKS.md`)
 - Brevo for transactional email
 - Vercel for deployment (including a daily Cron job for Drive watch renewal)
 
