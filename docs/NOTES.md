@@ -118,6 +118,46 @@ Acknowledge once you've finished reading them, check PROGRESS.md and continue bu
   established for onboarding). Worth remembering for any other
   user-editable field that ends up cached in the session/JWT.
 
+# 2026-07-21 — /verify caught a real gap: embeddings had no fallback
+
+- Ran `/verify` against "the AI fallback approach." Driving the real,
+  live public widget chat endpoint (real org, real widgetKey) surfaced a
+  genuine production issue: the real `OPENAI_API_KEY` is quota-exhausted
+  (429 `insufficient_quota`), and `searchSimilarChunks` (embeddings) calls
+  **only** OpenAI — the earlier "no fallback chain for embeddings, chosen
+  for simplicity" decision (see the Phases 7–9 entry above) turned out to
+  be the actual failure point, not the LLM fallback chain. The widget
+  chat route doesn't catch embeddings failures separately, so the whole
+  request 500'd before `generateTextWithFallback` (which works fine, this
+  was independently confirmed by isolating it behind a temporary route)
+  ever ran.
+- **Fixed**: `src/lib/ai/embeddings.ts` now has its own two-provider
+  fallback chain (OpenAI → Gemini; Groq has no embedding models so it's
+  not part of this one). The tricky part is dimension compatibility —
+  different providers' embeddings aren't interchangeable, and this app
+  has one shared Atlas index with a fixed `numDimensions: 1536`. Gemini's
+  `gemini-embedding-001` defaults to 3072 dims, so it's forced to
+  `outputDimensionality: 1536` via `providerOptions`, with a runtime
+  `assertDimensions` check that throws rather than silently storing/
+  querying a wrong-sized vector if that ever drifts (e.g. a model swap
+  someone forgets to dimension-match).
+  Note: there's a known Vercel AI SDK GitHub issue where
+  `outputDimensionality` doesn't apply when routed through the AI
+  Gateway's model-string convention — doesn't apply here since this app
+  uses `createGoogleGenerativeAI` directly, but worth re-checking if this
+  code ever migrates to the Gateway pattern.
+- **Re-verified live after the fix**: same real request against the same
+  quota-exhausted OpenAI key now returns 200 with a correctly-grounded
+  reply. Log confirmed both fallback chains fired in sequence — embeddings
+  fell OpenAI→Gemini, then text generation fell OpenAI→Gemini — exactly
+  as designed, not a fluke (two independent runs both showed it).
+- **Real cost of this**: with OpenAI down, every request now pays two
+  separate ~10–15s internal retry-then-fallback sequences (embeddings +
+  generation) — one request took 28.5s end to end. Not a bug, just worth
+  knowing: this is what "the fallback works" costs in latency when the
+  first provider in the chain is the one that's broken. Fixing the real
+  OpenAI billing issue is still the actual fix for user-facing speed.
+
 # 2026-07-19 — Phases 4–6 (Drive ingestion + report generation)
 
 - **Asked before building, per the "ask on vague requirements" rule**:
@@ -137,7 +177,7 @@ Acknowledge once you've finished reading them, check PROGRESS.md and continue bu
   so the two don't contradict each other anymore.
 - **`.env.local` timing gotcha**: the user said "all credentials have been
   placed in .env.local" for this session, but that was filled in against
-  the *previous* `.env.example` (Mongo/OAuth/Brevo only) — this session
+  the _previous_ `.env.example` (Mongo/OAuth/Brevo only) — this session
   added five more required vars (`DRIVE_TOKEN_ENCRYPTION_KEY`,
   `CRON_SECRET`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`) that
   are almost certainly still missing. Don't assume "credentials are in
@@ -160,3 +200,5 @@ Acknowledge once you've finished reading them, check PROGRESS.md and continue bu
   branch's tip rather than from `main`, since branching from `main` would
   have silently dropped Phases 0–2. Both need pushing, in order — see
   `docs/PROGRESS.md`.
+
+# Claude failed to implement the fallback AI approach
